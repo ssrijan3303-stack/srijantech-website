@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Project } from '../types';
 import {
   Compass,
@@ -8,6 +8,10 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { ProjectImage } from '../components/ProjectImage';
+import {
+  getActiveLiveProjects,
+  ActiveLiveProjectItem,
+} from '../services/liveProjectsStore';
 
 interface ProjectsPageProps {
   projects: Project[];
@@ -17,6 +21,23 @@ interface ProjectsPageProps {
   onPayForProject?: (project: Project) => void;
 }
 
+const mapLiveItemToProject = (item: ActiveLiveProjectItem): Project => ({
+  id: item.id,
+  title: item.title,
+  slug: item.id,
+  category: item.category || 'Live Project',
+  description: item.description,
+  short_description: item.description,
+  thumbnail_url: item.image_url || '/assets/projects/ecommerce.webp',
+  demo_url: item.live_url,
+  live_url: item.live_url,
+  estimated_cost: Number(item.amount || 0),
+  technologies: ['React', 'TypeScript', 'Supabase'],
+  features: ['Live Deployed Production App', 'Direct Client Access'],
+  status: 'Live',
+  featured: true,
+});
+
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   projects,
   onSelectProject,
@@ -25,17 +46,41 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   onPayForProject,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [liveItems, setLiveItems] = useState<ActiveLiveProjectItem[]>(() =>
+    getActiveLiveProjects()
+  );
 
-  const categories = ['All', ...Array.from(new Set(projects.map((p) => p.category)))];
+  useEffect(() => {
+    const sync = () => setLiveItems(getActiveLiveProjects());
+    window.addEventListener('active_live_projects_updated', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('active_live_projects_updated', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const liveAsProjects = liveItems.map(mapLiveItemToProject);
+  const existingIds = new Set(liveAsProjects.map((p) => p.id));
+  const combinedProjects: Project[] = [
+    ...liveAsProjects,
+    ...projects.filter((p) => !existingIds.has(p.id)),
+  ];
+
+  const categories = [
+    'All',
+    ...Array.from(new Set(combinedProjects.map((p) => p.category))),
+  ];
 
   const filtered =
     selectedCategory === 'All'
-      ? projects
-      : projects.filter((p) => p.category === selectedCategory);
+      ? combinedProjects
+      : combinedProjects.filter((p) => p.category === selectedCategory);
 
   const handleDemoClick = (project: Project) => {
-    if (project.demo_url && project.demo_url.startsWith('http')) {
-      window.open(project.demo_url, '_blank', 'noopener,noreferrer');
+    const targetUrl = project.demo_url || project.live_url;
+    if (targetUrl && targetUrl.startsWith('http')) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
       return;
     }
     if (onOpenDemo) {

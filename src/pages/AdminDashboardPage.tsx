@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -890,7 +890,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Admin Console Login
                 </h1>
                 <p className="text-xs text-slate-400">
-                  SrijanTech Digital Solutions • Sign in with Founder ID &amp; Password to manage live projects, slider &amp; clients.
+                  SrijanTech Digital Solutions â€¢ Sign in with Founder ID &amp; Password to manage live projects, slider &amp; clients.
                 </p>
               </div>
 
@@ -1177,7 +1177,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     );
   }
 
-  const openAddLiveModal = () => {
+  const openAddLiveModal = (forSlider = false) => {
     setEditingLiveId(null);
     setLiveTitle('');
     setLiveCategory('Billing & Inventory Web App');
@@ -1185,7 +1185,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setLiveUrl('https://');
     setLiveImageUrl('/assets/projects/ecommerce.webp');
     setLiveAmount('25000');
-    setLiveShowInSlider(true);
+    setLiveShowInSlider(Boolean(forSlider));
     setShowLiveModal(true);
   };
 
@@ -1548,7 +1548,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-400">
-                {safeAdminUser?.email || DEFAULT_ADMIN_EMAIL} • SrijanTech Executive Console
+                {safeAdminUser?.email || DEFAULT_ADMIN_EMAIL} â€¢ SrijanTech Executive Console
               </p>
             </div>
           </div>
@@ -1556,8 +1556,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={openAddLiveModal}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 cursor-pointer"
+              onClick={() => openAddLiveModal(false)} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Live Project</span>
@@ -1636,7 +1635,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           >
             <Sparkles className="w-4 h-4" />
             <span>
-              Active Live Projects ({liveProjects.length}) • Slider ({sliderCount})
+              Active Live Projects ({liveProjects.length}) â€¢ Slider ({sliderCount})
             </span>
           </button>
 
@@ -1694,8 +1693,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <button
                 type="button"
-                onClick={openAddLiveModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 w-fit cursor-pointer"
+                onClick={() => openAddLiveModal(true)} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 w-fit cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add New Live Slide</span>
@@ -1773,7 +1771,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <p className="text-xs text-slate-400">{item.category}</p>
                           </div>
                           <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-xs font-bold flex-shrink-0">
-                            ₹{Number(item.amount || 0).toLocaleString('en-IN')}
+                            â‚¹{Number(item.amount || 0).toLocaleString('en-IN')}
                           </span>
                         </div>
 
@@ -1861,7 +1859,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <p className="text-xs text-slate-400">{project.category}</p>
                       </div>
                       <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-xs font-bold flex-shrink-0">
-                        ₹{Number(project.price || 0).toLocaleString('en-IN')}
+                        â‚¹{Number(project.price || 0).toLocaleString('en-IN')}
                       </span>
                     </div>
 
@@ -1966,7 +1964,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
 
                   <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono text-xs font-bold flex-shrink-0">
-                    ₹{Number(cust.amount || 0).toLocaleString('en-IN')}
+                    â‚¹{Number(cust.amount || 0).toLocaleString('en-IN')}
                   </span>
                 </div>
 
@@ -2042,13 +2040,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <td className="py-3.5 pr-4">
                       <div className="font-semibold text-white">{pay.projectTitle}</div>
                       <div className="text-[11px] text-slate-400 font-mono">
-                        {pay.customerName} • {pay.customerId} • {pay.customerEmail}
+                        {pay.customerName} â€¢ {pay.customerId} â€¢ {pay.customerEmail}
                       </div>
                     </td>
                     <td className="py-3.5 pr-4 font-mono text-amber-300">{pay.utr}</td>
                     <td className="py-3.5 pr-4 text-slate-400">{pay.date}</td>
                     <td className="py-3.5 pr-4 font-mono font-bold text-emerald-400">
-                      ₹{Number(pay.amount || 0).toLocaleString('en-IN')}
+                      â‚¹{Number(pay.amount || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="py-3.5 pr-4">{pay.status}</td>
                     <td className="py-3.5 text-right">
@@ -2156,10 +2154,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="flex items-start justify-between border-b border-slate-800 pb-4">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                  SrijanTech Digital Solutions • Varanasi, UP
+                  SrijanTech Digital Solutions â€¢ Varanasi, UP
                 </div>
                 <h2 className="text-xl font-extrabold font-['Outfit'] text-white mt-0.5">
-                  Payment Receipt • {selectedReceipt.receiptNo}
+                  Payment Receipt â€¢ {selectedReceipt.receiptNo}
                 </h2>
               </div>
               <button
@@ -2207,13 +2205,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                 <span className="text-slate-400">Date &amp; Status</span>
                 <span className="font-mono text-emerald-400">
-                  {selectedReceipt.date} • {selectedReceipt.status}
+                  {selectedReceipt.date} â€¢ {selectedReceipt.status}
                 </span>
               </div>
               <div className="flex justify-between items-center pt-2">
                 <span className="text-sm font-bold text-slate-200">Total Paid Amount</span>
                 <span className="text-xl font-extrabold font-mono text-emerald-400">
-                  ₹{Number(selectedReceipt.amount || 0).toLocaleString('en-IN')}
+                  â‚¹{Number(selectedReceipt.amount || 0).toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
@@ -2233,7 +2231,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   /[^0-9]/g,
                   ''
                 )}?text=${encodeURIComponent(
-                  `SrijanTech Payment Receipt (${selectedReceipt.receiptNo}) for ${selectedReceipt.projectTitle}: ₹${Number(
+                  `SrijanTech Payment Receipt (${selectedReceipt.receiptNo}) for ${selectedReceipt.projectTitle}: â‚¹${Number(
                     selectedReceipt.amount || 0
                   ).toLocaleString('en-IN')} | UTR: ${selectedReceipt.utr}`
                 )}`}

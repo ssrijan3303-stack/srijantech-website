@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+﻿import { supabase } from '../lib/supabase';
 
 export interface ActiveLiveProjectItem {
   id: string;
@@ -93,7 +93,7 @@ export const syncLiveProjectsFromSupabase = async (): Promise<ActiveLiveProjectI
       live_url: String(row.live_url || 'https://www.srijantech.in'),
       image_url: String(row.image_url || '/assets/projects/ecommerce.webp'),
       amount: Number(row.amount || 0),
-      show_in_slider: row.show_in_slider !== false,
+      show_in_slider: Boolean(row.show_in_slider),
       sort_order: Number(row.sort_order || idx + 1),
     }));
 
@@ -117,7 +117,7 @@ export const upsertLiveProjectToSupabase = async (
         live_url: item.live_url,
         image_url: item.image_url,
         amount: item.amount,
-        show_in_slider: item.show_in_slider !== false,
+        show_in_slider: Boolean(item.show_in_slider),
         sort_order: item.sort_order ?? 1,
       },
       { onConflict: 'id' }
