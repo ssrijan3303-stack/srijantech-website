@@ -13,14 +13,14 @@ import { getActiveLiveProjects, ActiveLiveProjectItem } from '../services/livePr
 
 export const LiveProjectSlider: React.FC = () => {
   const [projects, setProjects] = useState<ActiveLiveProjectItem[]>(() =>
-    getActiveLiveProjects().filter((p) => p.show_in_slider !== false)
+    getActiveLiveProjects().filter((p) => Boolean(p.show_in_slider))
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [detailsProject, setDetailsProject] = useState<ActiveLiveProjectItem | null>(null);
 
   useEffect(() => {
     const refresh = () => {
-      const visible = getActiveLiveProjects().filter((p) => p.show_in_slider !== false);
+      const visible = getActiveLiveProjects().filter((p) => Boolean(p.show_in_slider));
       setProjects(visible);
       setCurrentIndex(0);
     };
@@ -31,6 +31,14 @@ export const LiveProjectSlider: React.FC = () => {
       window.removeEventListener('storage', refresh);
     };
   }, []);
+
+  useEffect(() => {
+    if (projects.length <= 1 || detailsProject) return;
+    const timer = window.setInterval(() => {
+      setCurrentIndex((prev) => (prev + 1) % projects.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [projects.length, detailsProject]);
 
   if (projects.length === 0) {
     return null;

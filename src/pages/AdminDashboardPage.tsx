@@ -1177,7 +1177,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     );
   }
 
-  const openAddLiveModal = (forSlider = false) => {
+    const openAddLiveProjectModal = () => {
     setEditingLiveId(null);
     setLiveTitle('');
     setLiveCategory('Billing & Inventory Web App');
@@ -1185,7 +1185,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setLiveUrl('https://');
     setLiveImageUrl('/assets/projects/ecommerce.webp');
     setLiveAmount('25000');
-    setLiveShowInSlider(Boolean(forSlider));
+    setLiveShowInSlider(false);
+    setShowLiveModal(true);
+  };
+
+  const openAddLiveSlideModal = () => {
+    setEditingLiveId(null);
+    setLiveTitle('');
+    setLiveCategory('Billing & Inventory Web App');
+    setLiveDescription('');
+    setLiveUrl('https://');
+    setLiveImageUrl('/assets/projects/ecommerce.webp');
+    setLiveAmount('25000');
+    setLiveShowInSlider(true);
     setShowLiveModal(true);
   };
 
@@ -2641,3 +2653,4 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     </div>
   );
 };
+

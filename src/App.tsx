@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
@@ -179,7 +179,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {currentTab === 'projects' && (
+        {(currentTab === 'projects' || currentTab === 'live-projects') && (
           <ProjectsPage
             projects={defaultProjects}
             onSelectProject={handleSelectProject}
@@ -271,3 +271,4 @@ export const App: React.FC = () => {
 };
 
 export default App;
+
