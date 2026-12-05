@@ -81,7 +81,12 @@ export const syncLiveProjectsFromSupabase = async (): Promise<ActiveLiveProjectI
       .select('*')
       .order('sort_order', { ascending: true });
 
-    if (error || !Array.isArray(data) || data.length === 0) {
+    if (error) {
+      console.error('Supabase fetch error:', error.message);
+      return localItems;
+    }
+
+    if (!Array.isArray(data) || data.length === 0) {
       return localItems;
     }
 
@@ -99,16 +104,17 @@ export const syncLiveProjectsFromSupabase = async (): Promise<ActiveLiveProjectI
 
     saveActiveLiveProjects(mapped);
     return mapped;
-  } catch {
+  } catch (err) {
+    console.error('Supabase sync failed:', err);
     return localItems;
   }
 };
 
 export const upsertLiveProjectToSupabase = async (
   item: ActiveLiveProjectItem
-): Promise<void> => {
+): Promise<{ ok: boolean; error?: string }> => {
   try {
-    await supabase.from('active_live_projects').upsert(
+    const { error } = await supabase.from('active_live_projects').upsert(
       {
         id: item.id,
         title: item.title,
@@ -122,8 +128,13 @@ export const upsertLiveProjectToSupabase = async (
       },
       { onConflict: 'id' }
     );
-  } catch {
-    return;
+    if (error) {
+      console.error('Supabase upsert error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 };
 
@@ -148,11 +159,15 @@ export const uploadProjectImageToSupabase = async (
         upsert: true,
       });
 
-    if (error) return null;
+    if (error) {
+      console.error('Supabase image upload error:', error.message);
+      return null;
+    }
 
     const { data } = supabase.storage.from('project-images').getPublicUrl(filePath);
     return data?.publicUrl || null;
-  } catch {
+  } catch (err) {
+    console.error('Image upload exception:', err);
     return null;
   }
 };
