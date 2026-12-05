@@ -1189,6 +1189,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setShowLiveModal(true);
   };
 
+  
+  const openAddLiveSlideModal = () => {
+    setEditingLiveId(null);
+    setLiveTitle('');
+    setLiveCategory('Billing & Inventory Web App');
+    setLiveDescription('');
+    setLiveUrl('https://');
+    setLiveImageUrl('/assets/projects/ecommerce.webp');
+    setLiveAmount('25000');
+    setLiveShowInSlider(true);
+    setShowLiveModal(true);
+  };
   const openAddLiveModal = (forSlider = false) => {
     setEditingLiveId(null);
     setLiveTitle('');
@@ -1568,7 +1580,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => openAddLiveModal(false)} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 cursor-pointer"
+              onClick={() => openAddLiveProjectModal()} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 shadow-lg shadow-sky-500/20 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Add Live Project</span>
@@ -1705,7 +1717,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => openAddLiveModal(true)} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 w-fit cursor-pointer"
+                onClick={() => openAddLiveSlideModal()} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 w-fit cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add New Live Slide</span>
@@ -2653,5 +2665,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     </div>
   );
 };
+
 
 
