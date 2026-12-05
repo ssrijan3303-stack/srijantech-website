@@ -10,7 +10,6 @@ import {
   ArrowRight,
   Layers,
   Zap,
-  Lock,
   Server,
   Code2,
 } from 'lucide-react';
@@ -258,7 +257,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
       case 'cloud':
         return <Cloud className={cls} />;
       case 'tech':
-        return <Cpu className={cls} />;
     }
   };
 
@@ -387,10 +385,6 @@ export const HeroCarousel: React.FC<HeroCarouselProps> = ({
           <div className="flex items-center gap-2">
             <Zap className="w-3.5 h-3.5 text-sky-400" />
             <span>SrijanTech Digital Solutions • Varanasi, Uttar Pradesh</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Auto-switches every 3 seconds</span>
           </div>
         </div>
       </div>
