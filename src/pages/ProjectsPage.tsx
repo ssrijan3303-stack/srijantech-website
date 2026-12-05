@@ -30,11 +30,10 @@ const mapLiveItemToProject = (item: ActiveLiveProjectItem): Project => ({
   short_description: item.description,
   thumbnail_url: item.image_url || '/assets/projects/ecommerce.webp',
   demo_url: item.live_url,
-  live_url: item.live_url,
   estimated_cost: Number(item.amount || 0),
   technologies: ['React', 'TypeScript', 'Supabase'],
   features: ['Live Deployed Production App', 'Direct Client Access'],
-  status: 'Live',
+  status: 'Completed',
   featured: true,
 });
 
@@ -78,9 +77,8 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
       : combinedProjects.filter((p) => p.category === selectedCategory);
 
   const handleDemoClick = (project: Project) => {
-    const targetUrl = project.demo_url || project.live_url;
-    if (targetUrl && targetUrl.startsWith('http')) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (project.demo_url && project.demo_url.startsWith('http')) {
+      window.open(project.demo_url, '_blank', 'noopener,noreferrer');
       return;
     }
     if (onOpenDemo) {
