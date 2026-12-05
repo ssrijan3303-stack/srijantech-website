@@ -226,9 +226,13 @@ const isAdminAuthenticated = (): boolean => {
 
 const getStoredAdminPassword = (): string => {
   try {
-    return localStorage.getItem(ADMIN_PASS_KEY) || DEFAULT_ADMIN_PASS;
+    const saved = localStorage.getItem(ADMIN_PASS_KEY);
+    if (saved && saved.trim().length > 0) {
+      return saved.trim();
+    }
+    return DEFAULT_ADMIN_PASS.trim();
   } catch {
-    return DEFAULT_ADMIN_PASS;
+    return DEFAULT_ADMIN_PASS.trim();
   }
 };
 
@@ -508,7 +512,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     };
 
     try {
-      localStorage.setItem(ADMIN_PASS_KEY, newPassword.trim());
+      const cleanNewPass = newPassword.trim();
+      localStorage.setItem(ADMIN_PASS_KEY, cleanNewPass);
+      void supabase
+        .from('admin_settings')
+        .upsert(
+          {
+            id: 'founder_admin',
+            admin_email: updatedProfile.email.trim().toLowerCase(),
+            admin_password: cleanNewPass,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'id' }
+        );
       localStorage.setItem(ADMIN_PROFILE_KEY, JSON.stringify(updatedProfile));
       sessionStorage.setItem(ADMIN_SESSION_KEY, 'verified');
     } catch {
@@ -2665,6 +2681,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     </div>
   );
 };
+
 
 
 
