@@ -10,6 +10,7 @@ import {
   Radio,
 } from 'lucide-react';
 import { getActiveLiveProjects, ActiveLiveProjectItem } from '../services/liveProjectsStore';
+import { resolveProjectAsset } from './ProjectImage';
 
 export const LiveProjectSlider: React.FC = () => {
   const [projects, setProjects] = useState<ActiveLiveProjectItem[]>(() =>
@@ -17,12 +18,14 @@ export const LiveProjectSlider: React.FC = () => {
   );
   const [currentIndex, setCurrentIndex] = useState(0);
   const [detailsProject, setDetailsProject] = useState<ActiveLiveProjectItem | null>(null);
+  const [imgFallbackSrc, setImgFallbackSrc] = useState<string | null>(null);
 
   useEffect(() => {
     const refresh = () => {
       const visible = getActiveLiveProjects().filter((p) => Boolean(p.show_in_slider));
       setProjects(visible);
       setCurrentIndex(0);
+      setImgFallbackSrc(null);
     };
     window.addEventListener('active_live_projects_updated', refresh);
     window.addEventListener('storage', refresh);
@@ -31,6 +34,10 @@ export const LiveProjectSlider: React.FC = () => {
       window.removeEventListener('storage', refresh);
     };
   }, []);
+
+  useEffect(() => {
+    setImgFallbackSrc(null);
+  }, [currentIndex, projects]);
 
   useEffect(() => {
     if (projects.length <= 1 || detailsProject) return;
@@ -46,6 +53,26 @@ export const LiveProjectSlider: React.FC = () => {
 
   const safeIndex = currentIndex % projects.length;
   const activeProject = projects[safeIndex];
+  const resolvedSrc =
+    imgFallbackSrc ||
+    resolveProjectAsset(
+      activeProject.image_url,
+      activeProject.id,
+      activeProject.category,
+      activeProject.title
+    );
+
+  const handleSliderImgError = () => {
+    if (!imgFallbackSrc) {
+      setImgFallbackSrc(
+        resolveProjectAsset('', activeProject.id, activeProject.category, activeProject.title)
+      );
+    } else if (imgFallbackSrc.endsWith('.webp')) {
+      setImgFallbackSrc(imgFallbackSrc.replace(/\.webp$/, '.jpg'));
+    } else if (imgFallbackSrc !== '/assets/projects/ecommerce.webp') {
+      setImgFallbackSrc('/assets/projects/ecommerce.webp');
+    }
+  };
 
   const handlePrev = () => {
     setCurrentIndex((prev) => (prev - 1 + projects.length) % projects.length);
@@ -122,8 +149,9 @@ export const LiveProjectSlider: React.FC = () => {
             LIVE
           </span>
           <img
-            src={activeProject.image_url || '/assets/projects/ecommerce.webp'}
+            src={resolvedSrc}
             alt={activeProject.title}
+            onError={handleSliderImgError}
             className="w-full h-full object-cover"
           />
         </div>
@@ -195,7 +223,12 @@ export const LiveProjectSlider: React.FC = () => {
 
             <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 h-48">
               <img
-                src={detailsProject.image_url || '/assets/projects/ecommerce.webp'}
+                src={resolveProjectAsset(
+                  detailsProject.image_url,
+                  detailsProject.id,
+                  detailsProject.category,
+                  detailsProject.title
+                )}
                 alt={detailsProject.title}
                 className="w-full h-full object-cover"
               />
