@@ -34,15 +34,17 @@ import {
   Printer,
   FileText,
 } from 'lucide-react';
-import {
-  defaultProjects,
-  defaultPricingPlans,
-} from '../data/defaultData';
+import { defaultProjects, defaultPricingPlans } from '../data/defaultData';
 import {
   getActiveLiveProjects,
   saveActiveLiveProjects,
+  syncLiveProjectsFromSupabase,
+  upsertLiveProjectToSupabase,
+  deleteLiveProjectFromSupabase,
+  uploadProjectImageToSupabase,
   ActiveLiveProjectItem,
 } from '../services/liveProjectsStore';
+import { supabase } from '../lib/supabase';
 import { UserProfile } from '../types';
 
 interface AdminDashboardPageProps {
@@ -69,6 +71,7 @@ interface ManagedCustomerTrack {
   name: string;
   email: string;
   phone: string;
+  password?: string;
   authSource: string;
   projectTitle: string;
   stage: string;
@@ -195,7 +198,8 @@ const INITIAL_ENQUIRIES: ManagedEnquiryRecord[] = [
     email: DEFAULT_ADMIN_EMAIL,
     phone: DEFAULT_ADMIN_PHONE,
     service: 'Full-Stack Web & Billing System',
-    message: 'Looking for a custom business website with UPI QR checkout and admin control.',
+    message:
+      'Looking for a custom business website with UPI QR checkout and admin control.',
     date: '2026-12-04',
     status: 'New',
   },
@@ -289,7 +293,8 @@ const sendRealEmailOtp = async (
       const errText = await response.text();
       return {
         sent: false,
-        errorMessage: errText || 'EmailJS rejected the email request. Verify template recipient settings.',
+        errorMessage:
+          errText || 'EmailJS rejected the email request. Verify template recipient settings.',
       };
     }
 
@@ -322,7 +327,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
     isAdminAuthenticated()
   );
-  const [authView, setAuthView] = useState<'login' | 'forgot-details' | 'forgot-verify'>('login');
+  const [authView, setAuthView] = useState<'login' | 'forgot-details' | 'forgot-verify'>(
+    'login'
+  );
 
   const [loginEmail, setLoginEmail] = useState<string>(storedProfile.email);
   const [loginPassword, setLoginPassword] = useState<string>('');
@@ -363,6 +370,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const [selectedReceipt, setSelectedReceipt] = useState<ManagedPaymentRecord | null>(null);
   const [toastMsg, setToastMsg] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [editingLiveId, setEditingLiveId] = useState<string | null>(null);
@@ -388,6 +396,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [custName, setCustName] = useState('');
   const [custEmail, setCustEmail] = useState('');
   const [custPhone, setCustPhone] = useState('');
+  const [custPassword, setCustPassword] = useState('');
   const [custProject, setCustProject] = useState('Custom Website Development');
   const [custStage, setCustStage] = useState('Design & Architecture Started');
   const [custProgress, setCustProgress] = useState('25');
@@ -414,7 +423,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
 
     if (enteredPass !== expectedPass) {
-      setAuthError('Incorrect Admin Password. Please try again or click Forgot Password.');
+      setAuthError(
+        'Incorrect Admin Password. Please try again or click Forgot Password.'
+      );
       return;
     }
 
@@ -454,7 +465,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
     if (!result.sent) {
       setAuthError(
-        `Failed to deliver OTP email to ${trimmedEmail}: ${result.errorMessage || 'EmailJS error'}`
+        `Failed to deliver OTP email to ${trimmedEmail}: ${
+          result.errorMessage || 'EmailJS error'
+        }`
       );
       return;
     }
@@ -513,9 +526,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setIsAuthenticated(true);
   };
 
-  const syncAllData = () => {
-    setLiveProjects(getActiveLiveProjects());
-    setPortfolioProjects(safeParseArray(PORTFOLIO_STORAGE_KEY, INITIAL_PORTFOLIO));
+  const syncAllData = async () => {
+    const syncedLive = await syncLiveProjectsFromSupabase();
+    setLiveProjects(syncedLive);
+
+    try {
+      const { data: demoRows } = await supabase
+        .from('portfolio_demos')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(demoRows) && demoRows.length > 0) {
+        const mappedDemos: ManagedPortfolioProject[] = demoRows.map((d, idx) => ({
+          id: String(d.id || `demo-${idx + 1}`),
+          title: String(d.title || 'Demo Project'),
+          category: String(d.category || 'Web Development'),
+          description: String(d.description || ''),
+          image_url: String(d.image_url || '/assets/projects/ecommerce.webp'),
+          live_url: String(d.live_url || 'https://www.srijantech.in'),
+          price: Number(d.price || 0),
+          progress: Number(d.progress || 0),
+          status: String(d.status || 'Ready Demo'),
+        }));
+        setPortfolioProjects(mappedDemos);
+        localStorage.setItem(PORTFOLIO_STORAGE_KEY, JSON.stringify(mappedDemos));
+      } else {
+        setPortfolioProjects(safeParseArray(PORTFOLIO_STORAGE_KEY, INITIAL_PORTFOLIO));
+      }
+    } catch {
+      setPortfolioProjects(safeParseArray(PORTFOLIO_STORAGE_KEY, INITIAL_PORTFOLIO));
+    }
 
     const rawCusts = safeParseArray<Partial<ManagedCustomerTrack>>(
       CLIENT_PROJECTS_KEY,
@@ -527,6 +566,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       name: String(c.name || 'Valued Client'),
       email: String(c.email || DEFAULT_ADMIN_EMAIL),
       phone: String(c.phone || DEFAULT_ADMIN_PHONE),
+      password: c.password ? String(c.password) : undefined,
       authSource: String(c.authSource || 'Registered Client'),
       projectTitle: String(c.projectTitle || 'Custom Web Application'),
       stage: String(c.stage || 'In Progress'),
@@ -537,7 +577,43 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }));
 
     const merged = [...normalizedCusts];
+
     try {
+      const { data: dbCusts } = await supabase
+        .from('customers')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (Array.isArray(dbCusts)) {
+        dbCusts.forEach((dc, i) => {
+          const emailVal = String(dc.email || '').trim();
+          if (!emailVal) return;
+          const idx = merged.findIndex(
+            (m) => m.email.toLowerCase() === emailVal.toLowerCase()
+          );
+          const item: ManagedCustomerTrack = {
+            id: String(dc.id || `db-cust-${i + 1}`),
+            customerId: String(dc.customer_code || `CUST-${2001 + i}`),
+            name: String(dc.full_name || 'Customer'),
+            email: emailVal,
+            phone: String(dc.phone || DEFAULT_ADMIN_PHONE),
+            password: dc.password ? String(dc.password) : undefined,
+            authSource: 'Supabase Database',
+            projectTitle: String(dc.project_title || 'Custom Digital Solution'),
+            stage: String(dc.stage || 'Onboarding & Planning'),
+            progress: Number(dc.progress || 0),
+            amount: Number(dc.amount || 0),
+            paidAmount: Number(dc.paid_amount || 0),
+            updatedAt: String(dc.updated_at || 'Today').slice(0, 10),
+          };
+          if (idx >= 0) {
+            merged[idx] = { ...merged[idx], ...item };
+          } else {
+            merged.unshift(item);
+          }
+        });
+      }
+
       const regRaw = localStorage.getItem(REGISTERED_CUSTOMERS_KEY);
       if (regRaw) {
         const regList = JSON.parse(regRaw);
@@ -552,6 +628,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 email?: string;
                 phone?: string;
                 mobile?: string;
+                password?: string;
               },
               i: number
             ) => {
@@ -561,7 +638,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 (m) => m.email.toLowerCase() === emailVal.toLowerCase()
               );
               const fullNameVal = String(rc.name || rc.full_name || 'Customer').trim();
-              const phoneVal = String(rc.phone || rc.mobile || DEFAULT_ADMIN_PHONE).trim();
+              const phoneVal = String(
+                rc.phone || rc.mobile || DEFAULT_ADMIN_PHONE
+              ).trim();
               const cidVal = String(rc.customerId || rc.id || `CUST-${2001 + i}`);
 
               if (existingIdx >= 0) {
@@ -570,6 +649,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   customerId: merged[existingIdx].customerId || cidVal,
                   name: fullNameVal || merged[existingIdx].name,
                   phone: phoneVal || merged[existingIdx].phone,
+                  password: rc.password || merged[existingIdx].password,
                   authSource: 'Signed Up / Logged In',
                 };
               } else {
@@ -579,6 +659,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   name: fullNameVal,
                   email: emailVal,
                   phone: phoneVal,
+                  password: rc.password,
                   authSource: 'Signed Up / Logged In',
                   projectTitle: 'Custom Digital Solution',
                   stage: 'Onboarding & Planning',
@@ -603,8 +684,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           const idx = merged.findIndex(
             (m) => m.email.toLowerCase() === sEmail.toLowerCase()
           );
-          const sName = String(sessUser?.full_name || sessUser?.name || 'Active Customer').trim();
-          const sPhone = String(sessUser?.phone || sessUser?.mobile || DEFAULT_ADMIN_PHONE).trim();
+          const sName = String(
+            sessUser?.full_name || sessUser?.name || 'Active Customer'
+          ).trim();
+          const sPhone = String(
+            sessUser?.phone || sessUser?.mobile || DEFAULT_ADMIN_PHONE
+          ).trim();
           const sId = String(sessUser?.id || sessUser?.customerId || 'CUST-ACTIVE');
           if (idx >= 0) {
             merged[idx] = {
@@ -639,17 +724,47 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setCustomers(merged);
     localStorage.setItem(CLIENT_PROJECTS_KEY, JSON.stringify(merged));
 
-    const rawPayments = safeParseArray<Partial<ManagedPaymentRecord>>(
+    let rawPayments = safeParseArray<Partial<ManagedPaymentRecord>>(
       CLIENT_PAYMENTS_KEY,
       INITIAL_PAYMENTS
     );
+
+    try {
+      const { data: dbPays } = await supabase
+        .from('payments')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(dbPays) && dbPays.length > 0) {
+        rawPayments = dbPays.map((p, idx) => ({
+          id: String(p.id || `pay-db-${idx + 1}`),
+          receiptNo: String(p.receipt_no || `ST-RCP-2026-${101 + idx}`),
+          customerId: String(p.customer_code || 'CUST-1001'),
+          customerName: String(p.customer_name || 'Valued Client'),
+          customerEmail: String(p.customer_email || DEFAULT_ADMIN_EMAIL),
+          customerPhone: String(p.customer_phone || DEFAULT_ADMIN_PHONE),
+          projectTitle: String(p.project_title || 'Digital Solution Payment'),
+          amount: Number(p.amount || 0),
+          upiId: String(p.upi_id || DEFAULT_UPI_ID),
+          utr: String(p.utr || '000000000000'),
+          date: String(p.paid_date || '2026-12-04'),
+          status: p.status === 'Pending' ? 'Pending' : 'Verified',
+        }));
+      }
+    } catch {
+      return;
+    }
+
     const normalizedPayments: ManagedPaymentRecord[] = rawPayments.map((p, idx) => ({
       id: String(p.id || `pay-${idx + 1}`),
       receiptNo: String(p.receiptNo || `ST-RCP-2026-${101 + idx}`),
       customerId: String(p.customerId || merged[0]?.customerId || 'CUST-1001'),
       customerName: String(p.customerName || merged[0]?.name || 'Valued Client'),
-      customerEmail: String(p.customerEmail || merged[0]?.email || DEFAULT_ADMIN_EMAIL),
-      customerPhone: String(p.customerPhone || merged[0]?.phone || DEFAULT_ADMIN_PHONE),
+      customerEmail: String(
+        p.customerEmail || merged[0]?.email || DEFAULT_ADMIN_EMAIL
+      ),
+      customerPhone: String(
+        p.customerPhone || merged[0]?.phone || DEFAULT_ADMIN_PHONE
+      ),
       projectTitle: String(p.projectTitle || 'Digital Solution Payment'),
       amount: Number(p.amount || 0),
       upiId: String(p.upiId || DEFAULT_UPI_ID),
@@ -660,10 +775,32 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
     setPayments(normalizedPayments);
 
-    const rawEnquiries = safeParseArray<Partial<ManagedEnquiryRecord>>(
+    let rawEnquiries = safeParseArray<Partial<ManagedEnquiryRecord>>(
       ENQUIRIES_STORAGE_KEY,
       INITIAL_ENQUIRIES
     );
+
+    try {
+      const { data: dbEnqs } = await supabase
+        .from('enquiries')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(dbEnqs) && dbEnqs.length > 0) {
+        rawEnquiries = dbEnqs.map((e, idx) => ({
+          id: String(e.id || `enq-db-${idx + 1}`),
+          name: String(e.name || 'Client Request'),
+          email: String(e.email || DEFAULT_ADMIN_EMAIL),
+          phone: String(e.phone || DEFAULT_ADMIN_PHONE),
+          service: String(e.service || 'Client Portal Request'),
+          message: String(e.message || ''),
+          date: String(e.created_at || new Date().toISOString()).slice(0, 10),
+          status: e.status === 'Contacted' ? 'Contacted' : 'New',
+        }));
+      }
+    } catch {
+      return;
+    }
+
     const normalizedEnquiries: ManagedEnquiryRecord[] = rawEnquiries.map((e, idx) => ({
       id: String(e.id || `enq-${Date.now()}-${idx}`),
       name: String(e.name || 'Client Request'),
@@ -679,20 +816,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    syncAllData();
-    window.addEventListener('active_live_projects_updated', syncAllData);
-    window.addEventListener('customer_auth_updated', syncAllData);
-    window.addEventListener('client_payments_updated', syncAllData);
-    window.addEventListener('client_projects_updated', syncAllData);
-    window.addEventListener('srijantech_enquiries_updated', syncAllData);
-    window.addEventListener('storage', syncAllData);
+    const runSync = () => {
+      void syncAllData();
+    };
+    runSync();
+    window.addEventListener('active_live_projects_updated', runSync);
+    window.addEventListener('customer_auth_updated', runSync);
+    window.addEventListener('client_payments_updated', runSync);
+    window.addEventListener('client_projects_updated', runSync);
+    window.addEventListener('srijantech_enquiries_updated', runSync);
+    window.addEventListener('storage', runSync);
     return () => {
-      window.removeEventListener('active_live_projects_updated', syncAllData);
-      window.removeEventListener('customer_auth_updated', syncAllData);
-      window.removeEventListener('client_payments_updated', syncAllData);
-      window.removeEventListener('client_projects_updated', syncAllData);
-      window.removeEventListener('srijantech_enquiries_updated', syncAllData);
-      window.removeEventListener('storage', syncAllData);
+      window.removeEventListener('active_live_projects_updated', runSync);
+      window.removeEventListener('customer_auth_updated', runSync);
+      window.removeEventListener('client_payments_updated', runSync);
+      window.removeEventListener('client_projects_updated', runSync);
+      window.removeEventListener('srijantech_enquiries_updated', runSync);
+      window.removeEventListener('storage', runSync);
     };
   }, [isAuthenticated]);
 
@@ -819,7 +959,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onClick={() => setShowPassword((prev) => !prev)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -911,7 +1055,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-sm inline-flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 cursor-pointer disabled:opacity-60"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{sendingOtp ? 'Sending OTP to Email...' : 'Send OTP to Email'}</span>
+                  <span>
+                    {sendingOtp ? 'Sending OTP to Email...' : 'Send OTP to Email'}
+                  </span>
                 </button>
               </form>
             </>
@@ -990,7 +1136,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onClick={() => setShowNewPassword((prev) => !prev)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                     >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showNewPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -1051,89 +1201,114 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setShowLiveModal(true);
   };
 
-  const handleLiveImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLiveImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhoto(true);
+    const uploadedUrl = await uploadProjectImageToSupabase(file);
+    if (uploadedUrl) {
+      setLiveImageUrl(uploadedUrl);
+      setUploadingPhoto(false);
+      notify('Photo uploaded to Supabase Storage.');
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setLiveImageUrl(reader.result);
       }
+      setUploadingPhoto(false);
     };
     reader.readAsDataURL(file);
   };
 
-  const handleSaveLiveProject = (e: React.FormEvent) => {
+  const handleSaveLiveProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!liveTitle.trim()) return;
 
     const cleanAmount = Math.max(0, Number(liveAmount) || 0);
     let updated: ActiveLiveProjectItem[];
+    let targetItem: ActiveLiveProjectItem;
 
     if (editingLiveId) {
-      updated = liveProjects.map((item) =>
-        item.id === editingLiveId
-          ? {
-              ...item,
-              title: liveTitle.trim(),
-              category: liveCategory.trim() || 'Web Application',
-              description: liveDescription.trim() || 'Live production system by SrijanTech.',
-              live_url: liveUrl.trim() || 'https://www.srijantech.in',
-              image_url: liveImageUrl.trim() || '/assets/projects/ecommerce.webp',
-              amount: cleanAmount,
-              show_in_slider: liveShowInSlider,
-            }
-          : item
-      );
-      notify('Active Live Project & Slider settings updated.');
-    } else {
-      const created: ActiveLiveProjectItem = {
-        id: `live-${Date.now()}`,
+      targetItem = {
+        id: editingLiveId,
         title: liveTitle.trim(),
         category: liveCategory.trim() || 'Web Application',
-        description: liveDescription.trim() || 'Live production system by SrijanTech.',
+        description:
+          liveDescription.trim() || 'Live production system by SrijanTech.',
         live_url: liveUrl.trim() || 'https://www.srijantech.in',
         image_url: liveImageUrl.trim() || '/assets/projects/ecommerce.webp',
         amount: cleanAmount,
         show_in_slider: liveShowInSlider,
       };
-      updated = [created, ...liveProjects];
-      notify('New Active Live Project added & synced to Slider.');
+      updated = liveProjects.map((item) =>
+        item.id === editingLiveId ? { ...item, ...targetItem } : item
+      );
+      notify('Active Live Project updated & saved to Database.');
+    } else {
+      targetItem = {
+        id: `live-${Date.now()}`,
+        title: liveTitle.trim(),
+        category: liveCategory.trim() || 'Web Application',
+        description:
+          liveDescription.trim() || 'Live production system by SrijanTech.',
+        live_url: liveUrl.trim() || 'https://www.srijantech.in',
+        image_url: liveImageUrl.trim() || '/assets/projects/ecommerce.webp',
+        amount: cleanAmount,
+        show_in_slider: liveShowInSlider,
+        sort_order: 1,
+      };
+      updated = [targetItem, ...liveProjects];
+      notify('New Active Live Project saved to Database & Slider.');
     }
 
     setLiveProjects(updated);
     saveActiveLiveProjects(updated);
+    await upsertLiveProjectToSupabase(targetItem);
     setShowLiveModal(false);
     setActiveTab('active-live');
   };
 
-  const handleDeleteLiveProject = (id: string) => {
+  const handleDeleteLiveProject = async (id: string) => {
     const updated = liveProjects.filter((item) => item.id !== id);
     setLiveProjects(updated);
     saveActiveLiveProjects(updated);
-    notify('Active Live Project removed.');
+    await deleteLiveProjectFromSupabase(id);
+    notify('Active Live Project deleted from Database.');
   };
 
-  const handleToggleSliderVisibility = (id: string) => {
-    const updated = liveProjects.map((item) =>
-      item.id === id
-        ? { ...item, show_in_slider: item.show_in_slider === false }
-        : item
-    );
+  const handleToggleSliderVisibility = async (id: string) => {
+    let changed: ActiveLiveProjectItem | undefined;
+    const updated = liveProjects.map((item) => {
+      if (item.id === id) {
+        changed = { ...item, show_in_slider: item.show_in_slider === false };
+        return changed;
+      }
+      return item;
+    });
     setLiveProjects(updated);
     saveActiveLiveProjects(updated);
-    notify('Homepage slider visibility updated.');
+    if (changed) {
+      await upsertLiveProjectToSupabase(changed);
+    }
+    notify('Homepage slider visibility saved to Database.');
   };
 
-  const handleMoveLiveProject = (index: number, direction: 'up' | 'down') => {
+  const handleMoveLiveProject = async (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= liveProjects.length) return;
     const copy = [...liveProjects];
     const [moved] = copy.splice(index, 1);
     copy.splice(targetIndex, 0, moved);
-    setLiveProjects(copy);
-    saveActiveLiveProjects(copy);
-    notify('Slider slide order updated.');
+    const reordered = copy.map((item, idx) => ({ ...item, sort_order: idx + 1 }));
+    setLiveProjects(reordered);
+    saveActiveLiveProjects(reordered);
+    for (const item of reordered) {
+      await upsertLiveProjectToSupabase(item);
+    }
+    notify('Slider slide order saved to Database.');
   };
 
   const openAddDemoModal = () => {
@@ -1151,41 +1326,64 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const openEditDemoModal = (item: ManagedPortfolioProject) => {
     setEditingDemoId(item.id);
     setDemoTitle(item.title);
-    setDemoCategory(item.category);
-    setDemoDescription(item.description);
-    setDemoImageUrl(item.image_url);
-    setDemoLiveUrl(item.live_url);
-    setDemoPrice(String(item.price));
-    setDemoProgress(String(item.progress));
+    setDemoCategory(item.category || 'Web Development');
+    setDemoDescription(item.description || '');
+    setDemoImageUrl(item.image_url || '/assets/projects/ecommerce.webp');
+    setDemoLiveUrl(item.live_url || 'https://www.srijantech.in');
+    setDemoPrice(String(item.price || 29999));
+    setDemoProgress(String(item.progress || 0));
     setShowDemoModal(true);
   };
 
-  const handleSaveDemoProject = (e: React.FormEvent) => {
+  const handleDemoImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    const uploadedUrl = await uploadProjectImageToSupabase(file);
+    if (uploadedUrl) {
+      setDemoImageUrl(uploadedUrl);
+      setUploadingPhoto(false);
+      notify('Demo photo uploaded to Supabase Storage.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setDemoImageUrl(reader.result);
+      }
+      setUploadingPhoto(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveDemoProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!demoTitle.trim()) return;
 
     const cleanPrice = Math.max(0, Number(demoPrice) || 0);
     const cleanProgress = Math.min(100, Math.max(0, Number(demoProgress) || 0));
     let updated: ManagedPortfolioProject[];
+    let targetDemo: ManagedPortfolioProject;
 
     if (editingDemoId) {
+      targetDemo = {
+        id: editingDemoId,
+        title: demoTitle.trim(),
+        category: demoCategory.trim() || 'Web Development',
+        description: demoDescription.trim(),
+        image_url: demoImageUrl.trim() || '/assets/projects/ecommerce.webp',
+        live_url: demoLiveUrl.trim() || 'https://www.srijantech.in',
+        price: cleanPrice,
+        progress: cleanProgress,
+        status: 'Ready Demo',
+      };
       updated = portfolioProjects.map((p) =>
-        p.id === editingDemoId
-          ? {
-              ...p,
-              title: demoTitle.trim(),
-              category: demoCategory.trim() || 'Web Development',
-              description: demoDescription.trim(),
-              image_url: demoImageUrl.trim() || '/assets/projects/ecommerce.webp',
-              live_url: demoLiveUrl.trim() || 'https://www.srijantech.in',
-              price: cleanPrice,
-              progress: cleanProgress,
-            }
-          : p
+        p.id === editingDemoId ? targetDemo : p
       );
-      notify('Demo project updated.');
+      notify('Demo project updated & saved to Database.');
     } else {
-      const created: ManagedPortfolioProject = {
+      targetDemo = {
         id: `demo-${Date.now()}`,
         title: demoTitle.trim(),
         category: demoCategory.trim() || 'Web Development',
@@ -1196,38 +1394,58 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         progress: cleanProgress,
         status: 'Ready Demo',
       };
-      updated = [created, ...portfolioProjects];
-      notify('New Demo project added.');
+      updated = [targetDemo, ...portfolioProjects];
+      notify('New Demo project saved to Database.');
     }
 
     setPortfolioProjects(updated);
     localStorage.setItem(PORTFOLIO_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      await supabase.from('portfolio_demos').upsert(targetDemo, { onConflict: 'id' });
+    } catch {
+      return;
+    }
     setShowDemoModal(false);
     setActiveTab('demos');
   };
 
-  const handleDeleteDemoProject = (id: string) => {
+  const handleDeleteDemoProject = async (id: string) => {
     const updated = portfolioProjects.filter((p) => p.id !== id);
     setPortfolioProjects(updated);
     localStorage.setItem(PORTFOLIO_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      await supabase.from('portfolio_demos').delete().eq('id', id);
+    } catch {
+      return;
+    }
     notify('Demo project deleted.');
   };
 
-  const handleSaveCustomer = (e: React.FormEvent) => {
+  const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!custName.trim()) return;
 
+    const custId = `cust-${Date.now()}`;
+    const custCode = `CUST-${Math.floor(1000 + Math.random() * 9000)}`;
+    const cleanEmail = custEmail.trim() || DEFAULT_ADMIN_EMAIL;
+    const cleanPhone = custPhone.trim() || DEFAULT_ADMIN_PHONE;
+    const cleanProject = custProject.trim() || 'Custom Website Development';
+    const cleanStage = custStage.trim() || 'In Progress';
+    const cleanProg = Math.min(100, Math.max(0, Number(custProgress) || 0));
+    const cleanAmt = Math.max(0, Number(custAmount) || 0);
+
     const created: ManagedCustomerTrack = {
-      id: `cust-${Date.now()}`,
-      customerId: `CUST-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: custId,
+      customerId: custCode,
       name: custName.trim(),
-      email: custEmail.trim() || DEFAULT_ADMIN_EMAIL,
-      phone: custPhone.trim() || DEFAULT_ADMIN_PHONE,
+      email: cleanEmail,
+      phone: cleanPhone,
+      password: custPassword.trim() || 'Srijan@123',
       authSource: 'Added by Admin',
-      projectTitle: custProject.trim() || 'Custom Website Development',
-      stage: custStage.trim() || 'In Progress',
-      progress: Math.min(100, Math.max(0, Number(custProgress) || 0)),
-      amount: Math.max(0, Number(custAmount) || 0),
+      projectTitle: cleanProject,
+      stage: cleanStage,
+      progress: cleanProg,
+      amount: cleanAmt,
       paidAmount: 0,
       updatedAt: 'Just now',
     };
@@ -1236,15 +1454,43 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setCustomers(updated);
     localStorage.setItem(CLIENT_PROJECTS_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event('client_projects_updated'));
+
+    try {
+      await supabase.from('customers').upsert(
+        {
+          id: custId,
+          customer_code: custCode,
+          full_name: custName.trim(),
+          email: cleanEmail,
+          phone: cleanPhone,
+          password: custPassword.trim() || 'Srijan@123',
+          project_title: cleanProject,
+          stage: cleanStage,
+          progress: cleanProg,
+          amount: cleanAmt,
+          paid_amount: 0,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'email' }
+      );
+    } catch {
+      return;
+    }
+
     setShowCustomerModal(false);
     setCustName('');
     setCustEmail('');
     setCustPhone('');
+    setCustPassword('');
     setActiveTab('customers');
-    notify('Customer project added & synced with Customer Dashboard.');
+    notify('Customer saved to Database & synced with Customer Dashboard.');
   };
 
-  const handleUpdateCustomerProgress = (id: string, progress: number, stage: string) => {
+  const handleUpdateCustomerProgress = async (
+    id: string,
+    progress: number,
+    stage: string
+  ) => {
     const clamped = Math.min(100, Math.max(0, Number(progress) || 0));
     const updated = customers.map((c) =>
       c.id === id ? { ...c, progress: clamped, stage, updatedAt: 'Just now' } : c
@@ -1252,17 +1498,34 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setCustomers(updated);
     localStorage.setItem(CLIENT_PROJECTS_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event('client_projects_updated'));
-    notify('Customer progress synced to Customer Dashboard.');
+
+    try {
+      await supabase
+        .from('customers')
+        .update({ progress: clamped, stage, updated_at: new Date().toISOString() })
+        .eq('id', id);
+    } catch {
+      return;
+    }
+
+    notify('Customer progress synced to Database & Customer Dashboard.');
   };
 
-  const handleVerifyPayment = (id: string) => {
+  const handleVerifyPayment = async (id: string) => {
     const updated = payments.map((p) =>
       p.id === id ? { ...p, status: 'Verified' as const } : p
     );
     setPayments(updated);
     localStorage.setItem(CLIENT_PAYMENTS_KEY, JSON.stringify(updated));
     window.dispatchEvent(new Event('client_payments_updated'));
-    notify('Payment receipt marked as Verified.');
+
+    try {
+      await supabase.from('payments').update({ status: 'Verified' }).eq('id', id);
+    } catch {
+      return;
+    }
+
+    notify('Payment receipt marked as Verified in Database.');
   };
 
   const sliderCount = liveProjects.filter((item) => item.show_in_slider !== false).length;
@@ -1321,8 +1584,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <button
               type="button"
               onClick={() => {
-                syncAllData();
-                notify('All dashboard records refreshed.');
+                void syncAllData();
+                notify('All dashboard records synced with Database.');
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
             >
@@ -1460,7 +1723,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </span>
                           <button
                             type="button"
-                            onClick={() => handleToggleSliderVisibility(item.id)}
+                            onClick={() => void handleToggleSliderVisibility(item.id)}
                             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                               inSlider
                                 ? 'bg-emerald-500 text-slate-950'
@@ -1485,7 +1748,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <button
                             type="button"
                             disabled={idx === 0}
-                            onClick={() => handleMoveLiveProject(idx, 'up')}
+                            onClick={() => void handleMoveLiveProject(idx, 'up')}
                             className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
                             title="Move Slide Up"
                           >
@@ -1494,7 +1757,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <button
                             type="button"
                             disabled={idx === liveProjects.length - 1}
-                            onClick={() => handleMoveLiveProject(idx, 'down')}
+                            onClick={() => void handleMoveLiveProject(idx, 'down')}
                             className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
                             title="Move Slide Down"
                           >
@@ -1561,7 +1824,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleDeleteLiveProject(item.id)}
+                        onClick={() => void handleDeleteLiveProject(item.id)}
                         className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 cursor-pointer"
                         title="Delete Live Project"
                       >
@@ -1580,29 +1843,39 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {portfolioProjects.map((project) => (
               <div
                 key={project.id}
-                className="p-5 rounded-2xl bg-[#0D1322] border border-slate-800/90 flex flex-col justify-between space-y-4 shadow-xl"
+                className="rounded-2xl bg-[#0D1322] border border-slate-800/90 overflow-hidden flex flex-col justify-between shadow-xl"
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-base font-bold text-white">{project.title}</h3>
-                      <p className="text-xs text-slate-400">{project.category}</p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-xs font-bold flex-shrink-0">
-                      ₹{Number(project.price || 0).toLocaleString('en-IN')}
-                    </span>
+                <div>
+                  <div className="h-44 bg-slate-950 overflow-hidden border-b border-slate-800">
+                    <img
+                      src={project.image_url || '/assets/projects/ecommerce.webp'}
+                      alt={project.title}
+                      className="w-full h-full object-cover"
+                    />
                   </div>
 
-                  <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
-                    {project.description}
-                  </p>
+                  <div className="p-5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-base font-bold text-white">{project.title}</h3>
+                        <p className="text-xs text-slate-400">{project.category}</p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-xs font-bold flex-shrink-0">
+                        ₹{Number(project.price || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
 
-                  <div className="text-[11px] font-mono text-slate-400 truncate">
-                    Image: {project.image_url}
+                    <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+                      {project.description}
+                    </p>
+
+                    <div className="text-[11px] font-mono text-slate-400 truncate">
+                      Photo: {project.image_url}
+                    </div>
                   </div>
                 </div>
 
-                <div className="space-y-3 pt-2">
+                <div className="px-5 pb-5 space-y-3 pt-2">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-400">Progress:</span>
@@ -1624,8 +1897,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onClick={() => openEditDemoModal(project)}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white cursor-pointer"
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      <Edit3 className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Edit Demo</span>
                     </button>
 
                     <a
@@ -1642,7 +1915,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleDeleteDemoProject(project.id)}
+                      onClick={() => void handleDeleteDemoProject(project.id)}
                       className="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 cursor-pointer"
                       title="Delete Demo"
                     >
@@ -1685,7 +1958,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                       <div className="flex items-center gap-2 font-mono text-slate-400">
                         <IdCard className="w-3.5 h-3.5 text-purple-400 flex-shrink-0" />
-                        <span>Customer ID: {cust.customerId} ({cust.id})</span>
+                        <span>
+                          Customer ID: {cust.customerId} ({cust.id})
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1707,7 +1982,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     type="text"
                     value={cust.stage}
                     onChange={(e) =>
-                      handleUpdateCustomerProgress(cust.id, cust.progress, e.target.value)
+                      void handleUpdateCustomerProgress(
+                        cust.id,
+                        cust.progress,
+                        e.target.value
+                      )
                     }
                     className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white"
                   />
@@ -1726,7 +2005,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     max={100}
                     value={cust.progress}
                     onChange={(e) =>
-                      handleUpdateCustomerProgress(
+                      void handleUpdateCustomerProgress(
                         cust.id,
                         Number(e.target.value),
                         cust.stage
@@ -1785,7 +2064,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => handleVerifyPayment(pay.id)}
+                          onClick={() => void handleVerifyPayment(pay.id)}
                           className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold cursor-pointer"
                         >
                           Verify
@@ -1828,15 +2107,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <div className="flex items-center gap-2 font-sans">
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const updated = enquiries.map((item) =>
                           item.id === enq.id
                             ? { ...item, status: 'Contacted' as const }
                             : item
                         );
                         setEnquiries(updated);
-                        localStorage.setItem(ENQUIRIES_STORAGE_KEY, JSON.stringify(updated));
+                        localStorage.setItem(
+                          ENQUIRIES_STORAGE_KEY,
+                          JSON.stringify(updated)
+                        );
                         window.dispatchEvent(new Event('srijantech_enquiries_updated'));
+                        try {
+                          await supabase
+                            .from('enquiries')
+                            .update({ status: 'Contacted' })
+                            .eq('id', enq.id);
+                        } catch {
+                          return;
+                        }
                         notify('Enquiry marked as Contacted.');
                       }}
                       className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold cursor-pointer"
@@ -1890,11 +2180,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                 <span className="text-slate-400">Customer Email</span>
-                <span className="font-mono text-slate-200">{selectedReceipt.customerEmail}</span>
+                <span className="font-mono text-slate-200">
+                  {selectedReceipt.customerEmail}
+                </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                 <span className="text-slate-400">Customer Mobile</span>
-                <span className="font-mono text-slate-200">{selectedReceipt.customerPhone}</span>
+                <span className="font-mono text-slate-200">
+                  {selectedReceipt.customerPhone}
+                </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-800/70">
                 <span className="text-slate-400">Project / Service</span>
@@ -1963,7 +2257,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h2 className="text-lg font-bold font-['Outfit'] text-white">
-                {editingLiveId ? 'Edit Active Live Project & Slide' : 'Add Active Live Project'}
+                {editingLiveId
+                  ? 'Edit Active Live Project & Slide'
+                  : 'Add Active Live Project'}
               </h2>
               <button
                 type="button"
@@ -2042,11 +2338,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               />
               <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">
                 <ImageIcon className="w-4 h-4 text-sky-400" />
-                <span>Choose Image File</span>
+                <span>
+                  {uploadingPhoto ? 'Uploading Photo...' : 'Choose Image File'}
+                </span>
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={handleLiveImageUpload}
+                  onChange={(e) => {
+                    void handleLiveImageUpload(e);
+                  }}
                   className="hidden"
                 />
               </label>
@@ -2100,62 +2400,119 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleSaveDemoProject}
-            className="w-full max-w-lg rounded-3xl bg-[#0D1322] border border-slate-700 p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-xl rounded-3xl bg-[#0D1322] border border-slate-700 p-6 sm:p-7 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h2 className="text-lg font-bold font-['Outfit'] text-white">
-                {editingDemoId ? 'Edit Demo Project' : 'Add Demo Project'}
+                {editingDemoId
+                  ? 'Edit Demo Project & Photo'
+                  : 'Add Demo Project'}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowDemoModal(false)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <input
-              type="text"
-              required
-              placeholder="Project title"
-              value={demoTitle}
-              onChange={(e) => setDemoTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
-            />
-
-            <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Project Title *
+              </label>
               <input
                 type="text"
-                placeholder="Category"
-                value={demoCategory}
-                onChange={(e) => setDemoCategory(e.target.value)}
+                required
+                placeholder="E-Commerce"
+                value={demoTitle}
+                onChange={(e) => setDemoTitle(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Category *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="E-Commerce / Billing / Website"
+                  value={demoCategory}
+                  onChange={(e) => setDemoCategory(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Price / Value (INR) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  placeholder="29999"
+                  value={demoPrice}
+                  onChange={(e) => setDemoPrice(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Demo / Live URL
+              </label>
               <input
-                type="number"
-                placeholder="Price (INR)"
-                value={demoPrice}
-                onChange={(e) => setDemoPrice(e.target.value)}
+                type="url"
+                placeholder="https://www.srijantech.in"
+                value={demoLiveUrl}
+                onChange={(e) => setDemoLiveUrl(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono"
               />
             </div>
 
-            <input
-              type="text"
-              placeholder="Image URL"
-              value={demoImageUrl}
-              onChange={(e) => setDemoImageUrl(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono"
-            />
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-300">
+                Demo Photo URL or Upload Photo
+              </label>
+              <input
+                type="text"
+                placeholder="/assets/projects/ecommerce.webp"
+                value={demoImageUrl}
+                onChange={(e) => setDemoImageUrl(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white font-mono"
+              />
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer">
+                <ImageIcon className="w-4 h-4 text-sky-400" />
+                <span>
+                  {uploadingPhoto ? 'Uploading Photo...' : 'Choose Image File'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    void handleDemoImageUpload(e);
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
 
-            <textarea
-              rows={3}
-              placeholder="Project description"
-              value={demoDescription}
-              onChange={(e) => setDemoDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
-            />
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Description *
+              </label>
+              <textarea
+                rows={3}
+                required
+                placeholder="Enter demo project description"
+                value={demoDescription}
+                onChange={(e) => setDemoDescription(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+              />
+            </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
@@ -2167,9 +2524,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-xs font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-xs font-bold text-white cursor-pointer"
               >
-                Save Demo
+                <Save className="w-4 h-4" />
+                <span>{editingDemoId ? 'Update Demo' : 'Save Demo'}</span>
               </button>
             </div>
           </form>
@@ -2220,6 +2578,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
               />
             </div>
+
+            <input
+              type="password"
+              placeholder="Customer login password (default: Srijan@123)"
+              value={custPassword}
+              onChange={(e) => setCustPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+            />
 
             <input
               type="text"
