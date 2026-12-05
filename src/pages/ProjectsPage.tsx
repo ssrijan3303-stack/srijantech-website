@@ -27,7 +27,6 @@ const mapLiveItemToProject = (item: ActiveLiveProjectItem): Project => ({
   slug: item.id,
   category: item.category || 'Live Project',
   description: item.description,
-  short_description: item.description,
   thumbnail_url: item.image_url || '/assets/projects/ecommerce.webp',
   demo_url: item.live_url,
   estimated_cost: Number(item.amount || 0),
@@ -260,4 +259,5 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     </div>
   );
 };
+
 
