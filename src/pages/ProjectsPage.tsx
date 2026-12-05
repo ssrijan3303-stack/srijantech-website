@@ -33,7 +33,7 @@ const mapLiveItemToProject = (item: ActiveLiveProjectItem): Project => ({
   estimated_cost: Number(item.amount || 0),
   technologies: ['React', 'TypeScript', 'Supabase'],
   features: ['Live Deployed Production App', 'Direct Client Access'],
-  status: 'Completed',
+  status: 'completed',
   featured: true,
 });
 
@@ -260,3 +260,4 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     </div>
   );
 };
+
