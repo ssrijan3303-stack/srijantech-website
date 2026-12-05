@@ -22,7 +22,7 @@ const DEFAULT_LIVE_PROJECTS: ActiveLiveProjectItem[] = [
     description:
       'Retail billing, stock inventory, role-based access, and UPI QR payroll management system.',
     live_url: 'https://styleshop-billing-inventory-system-five.vercel.app/',
-    image_url: '/assets/projects/styleshop.webp',
+    image_url: '/assets/projects/ecommerce.webp',
     amount: 25000,
     show_in_slider: true,
     sort_order: 1,
@@ -34,9 +34,9 @@ const DEFAULT_LIVE_PROJECTS: ActiveLiveProjectItem[] = [
     description:
       'Billing and stock tracking system built for agricultural supply and trading operations.',
     live_url: 'https://kisan-billing-stock-system.vercel.app/',
-    image_url: '/assets/projects/kisan.webp',
+    image_url: '/assets/projects/grocery.webp',
     amount: 22000,
-    show_in_slider: true,
+    show_in_slider: false,
     sort_order: 2,
   },
   {

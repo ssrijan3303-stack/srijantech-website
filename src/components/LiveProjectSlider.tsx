@@ -9,7 +9,11 @@ import {
   CheckCircle2,
   Radio,
 } from 'lucide-react';
-import { getActiveLiveProjects, ActiveLiveProjectItem } from '../services/liveProjectsStore';
+import {
+  getActiveLiveProjects,
+  syncLiveProjectsFromSupabase,
+  ActiveLiveProjectItem,
+} from '../services/liveProjectsStore';
 import { resolveProjectAsset } from './ProjectImage';
 
 export const LiveProjectSlider: React.FC = () => {
@@ -29,6 +33,11 @@ export const LiveProjectSlider: React.FC = () => {
     };
     window.addEventListener('active_live_projects_updated', refresh);
     window.addEventListener('storage', refresh);
+    syncLiveProjectsFromSupabase().then((items) => {
+      const visible = items.filter((p) => Boolean(p.show_in_slider));
+      setProjects(visible);
+      setCurrentIndex(0);
+    });
     return () => {
       window.removeEventListener('active_live_projects_updated', refresh);
       window.removeEventListener('storage', refresh);
@@ -63,14 +72,14 @@ export const LiveProjectSlider: React.FC = () => {
     );
 
   const handleSliderImgError = () => {
-    if (!imgFallbackSrc) {
-      setImgFallbackSrc(
-        resolveProjectAsset('', activeProject.id, activeProject.category, activeProject.title)
-      );
-    } else if (imgFallbackSrc.endsWith('.webp')) {
-      setImgFallbackSrc(imgFallbackSrc.replace(/\.webp$/, '.jpg'));
-    } else if (imgFallbackSrc !== '/assets/projects/ecommerce.webp') {
-      setImgFallbackSrc('/assets/projects/ecommerce.webp');
+    const fallback = resolveProjectAsset(
+      '',
+      activeProject.id,
+      activeProject.category,
+      activeProject.title
+    );
+    if (resolvedSrc !== fallback) {
+      setImgFallbackSrc(fallback);
     }
   };
 
@@ -84,41 +93,14 @@ export const LiveProjectSlider: React.FC = () => {
 
   return (
     <section id="live-projects" className="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
-      <style>{`
-        @keyframes srijanLiveBlink {
-          0%, 49% {
-            opacity: 1;
-            box-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
-          }
-          50%, 100% {
-            opacity: 0.25;
-            box-shadow: 0 0 0 rgba(56, 189, 248, 0);
-          }
-        }
-        @keyframes srijanHeadingBlink {
-          0%, 49% {
-            opacity: 1;
-          }
-          50%, 100% {
-            opacity: 0.3;
-          }
-        }
-        .srijan-live-blink {
-          animation: srijanLiveBlink 0.9s steps(1, end) infinite;
-        }
-        .srijan-heading-blink {
-          animation: srijanHeadingBlink 0.9s steps(1, end) infinite;
-        }
-      `}</style>
-
       <div className="space-y-2">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-rose-950/50 border border-rose-500/35 text-[11px] font-bold tracking-wider uppercase text-rose-300">
-          <Radio className="w-3.5 h-3.5 text-rose-400 animate-ping" />
+          <Radio className="w-3.5 h-3.5 text-rose-400" />
           <span>Live Projects Showcase</span>
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <h2 className="srijan-heading-blink text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-sky-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
+          <h2 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-sky-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
             Active Live Projects
           </h2>
 
@@ -145,13 +127,15 @@ export const LiveProjectSlider: React.FC = () => {
 
       <div className="rounded-3xl bg-[#0D1322] border border-slate-800/90 overflow-hidden grid grid-cols-1 lg:grid-cols-12 shadow-2xl">
         <div className="lg:col-span-7 relative min-h-[280px] sm:min-h-[360px] bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-800">
-          <span className="srijan-live-blink absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-extrabold tracking-wide shadow-lg">
+          <span className="absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-extrabold tracking-wide shadow-lg">
             LIVE
           </span>
           <img
             src={resolvedSrc}
             alt={activeProject.title}
             onError={handleSliderImgError}
+            decoding="async"
+            loading="eager"
             className="w-full h-full object-cover"
           />
         </div>
@@ -162,7 +146,7 @@ export const LiveProjectSlider: React.FC = () => {
               href={activeProject.live_url || 'https://www.srijantech.in'}
               target="_blank"
               rel="noopener noreferrer"
-              className="srijan-live-blink inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-500/20 border border-sky-400/70 text-sky-200 text-xs sm:text-sm font-mono font-bold hover:opacity-100"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-500/20 border border-sky-400/70 text-sky-200 text-xs sm:text-sm font-mono font-bold"
             >
               <Globe className="w-4 h-4 text-sky-300 flex-shrink-0" />
               <span className="truncate">Live URL: {activeProject.live_url}</span>

@@ -10,11 +10,13 @@ import {
 import { ProjectImage } from '../components/ProjectImage';
 import {
   getActiveLiveProjects,
+  syncLiveProjectsFromSupabase,
   ActiveLiveProjectItem,
 } from '../services/liveProjectsStore';
 
 interface ProjectsPageProps {
   projects: Project[];
+  liveProjectsOnly?: boolean;
   onSelectProject: (project: Project) => void;
   onOpenDemo?: (project: Project) => void;
   onOpenEnquiry: (projectTitle?: string) => void;
@@ -40,6 +42,7 @@ const mapLiveItemToProject = (item: ActiveLiveProjectItem): Project => ({
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   projects,
+  liveProjectsOnly = false,
   onSelectProject,
   onOpenDemo,
   onOpenEnquiry,
@@ -54,18 +57,22 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     const sync = () => setLiveItems(getActiveLiveProjects());
     window.addEventListener('active_live_projects_updated', sync);
     window.addEventListener('storage', sync);
+    syncLiveProjectsFromSupabase().then((items) => setLiveItems(items));
     return () => {
       window.removeEventListener('active_live_projects_updated', sync);
       window.removeEventListener('storage', sync);
     };
   }, []);
 
-  const liveAsProjects = liveItems.map(mapLiveItemToProject);
+  const liveOnlyItems = liveProjectsOnly
+    ? liveItems.filter((item) => !Boolean(item.show_in_slider))
+    : liveItems;
+
+  const liveAsProjects = liveOnlyItems.map(mapLiveItemToProject);
   const existingIds = new Set(liveAsProjects.map((p) => p.id));
-  const combinedProjects: Project[] = [
-    ...liveAsProjects,
-    ...projects.filter((p) => !existingIds.has(p.id)),
-  ];
+  const combinedProjects: Project[] = liveProjectsOnly
+    ? liveAsProjects
+    : [...liveAsProjects, ...projects.filter((p) => !existingIds.has(p.id))];
 
   const categories = [
     'All',
@@ -113,14 +120,15 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
       <div className="text-center max-w-3xl mx-auto">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-700 dark:text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-3">
           <Compass className="w-3.5 h-3.5" />
-          Live Projects &amp; Functional Demos
+          {liveProjectsOnly ? 'Live Projects' : 'Live Projects & Functional Demos'}
         </div>
         <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 dark:text-white font-['Outfit'] tracking-tight">
-          Engineered Digital Prototypes
+          {liveProjectsOnly ? 'Added Live Projects' : 'Engineered Digital Prototypes'}
         </h1>
         <p className="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-          Explore deployed websites and software demos—click any live link to preview or click the
-          package price to pay directly via fixed-amount UPI QR.
+          {liveProjectsOnly
+            ? 'Projects added via Add Live Project in the admin dashboard.'
+            : 'Explore deployed websites and software demos—click any live link to preview or click the package price to pay directly via fixed-amount UPI QR.'}
         </p>
       </div>
 
@@ -261,7 +269,3 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
     </div>
   );
 };
-
-
-
-
