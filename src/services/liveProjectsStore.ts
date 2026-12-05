@@ -13,6 +13,7 @@ export interface ActiveLiveProjectItem {
 }
 
 const STORAGE_KEY = 'srijantech_active_live_projects_v1';
+const DELETED_IDS_KEY = 'srijantech_deleted_live_project_ids_v1';
 
 const DEFAULT_LIVE_PROJECTS: ActiveLiveProjectItem[] = [
   {
@@ -53,20 +54,58 @@ const DEFAULT_LIVE_PROJECTS: ActiveLiveProjectItem[] = [
   },
 ];
 
+export const getDeletedLiveProjectIds = (): string[] => {
+  try {
+    const raw = localStorage.getItem(DELETED_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const markLiveProjectAsDeleted = (id: string): void => {
+  try {
+    const existing = new Set(getDeletedLiveProjectIds());
+    existing.add(String(id));
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(existing)));
+  } catch {
+    return;
+  }
+};
+
+export const clearDeletedLiveProjectId = (id: string): void => {
+  try {
+    const next = getDeletedLiveProjectIds().filter((itemId) => itemId !== String(id));
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(next));
+  } catch {
+    return;
+  }
+};
+
+const filterOutDeleted = (items: ActiveLiveProjectItem[]): ActiveLiveProjectItem[] => {
+  const deletedSet = new Set(getDeletedLiveProjectIds());
+  return items.filter((item) => !deletedSet.has(String(item.id)));
+};
+
 export const getActiveLiveProjects = (): ActiveLiveProjectItem[] => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_LIVE_PROJECTS;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_LIVE_PROJECTS;
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? filterOutDeleted(parsed) : [];
+    }
+    return filterOutDeleted(DEFAULT_LIVE_PROJECTS);
   } catch {
-    return DEFAULT_LIVE_PROJECTS;
+    return filterOutDeleted(DEFAULT_LIVE_PROJECTS);
   }
 };
 
 export const saveActiveLiveProjects = (items: ActiveLiveProjectItem[]): void => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    const filtered = filterOutDeleted(items);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
     window.dispatchEvent(new Event('active_live_projects_updated'));
   } catch {
     return;
@@ -86,21 +125,31 @@ export const syncLiveProjectsFromSupabase = async (): Promise<ActiveLiveProjectI
       return localItems;
     }
 
-    if (!Array.isArray(data) || data.length === 0) {
+    if (!Array.isArray(data)) {
       return localItems;
     }
 
-    const mapped: ActiveLiveProjectItem[] = data.map((row, idx) => ({
-      id: String(row.id || `live-${idx + 1}`),
-      title: String(row.title || 'Live Project'),
-      category: String(row.category || 'Web Application'),
-      description: String(row.description || ''),
-      live_url: String(row.live_url || 'https://www.srijantech.in'),
-      image_url: String(row.image_url || '/assets/projects/ecommerce.webp'),
-      amount: Number(row.amount || 0),
-      show_in_slider: Boolean(row.show_in_slider),
-      sort_order: Number(row.sort_order || idx + 1),
-    }));
+    if (data.length === 0) {
+      const hasLocalStorage = localStorage.getItem(STORAGE_KEY) !== null;
+      if (hasLocalStorage) {
+        return localItems;
+      }
+      return filterOutDeleted(DEFAULT_LIVE_PROJECTS);
+    }
+
+    const mapped: ActiveLiveProjectItem[] = filterOutDeleted(
+      data.map((row, idx) => ({
+        id: String(row.id || `live-${idx + 1}`),
+        title: String(row.title || 'Live Project'),
+        category: String(row.category || 'Web Application'),
+        description: String(row.description || ''),
+        live_url: String(row.live_url || 'https://www.srijantech.in'),
+        image_url: String(row.image_url || '/assets/projects/ecommerce.webp'),
+        amount: Number(row.amount || 0),
+        show_in_slider: Boolean(row.show_in_slider),
+        sort_order: Number(row.sort_order || idx + 1),
+      }))
+    );
 
     saveActiveLiveProjects(mapped);
     return mapped;
@@ -113,6 +162,7 @@ export const syncLiveProjectsFromSupabase = async (): Promise<ActiveLiveProjectI
 export const upsertLiveProjectToSupabase = async (
   item: ActiveLiveProjectItem
 ): Promise<{ ok: boolean; error?: string }> => {
+  clearDeletedLiveProjectId(item.id);
   try {
     const { error } = await supabase.from('active_live_projects').upsert(
       {
@@ -138,11 +188,19 @@ export const upsertLiveProjectToSupabase = async (
   }
 };
 
-export const deleteLiveProjectFromSupabase = async (id: string): Promise<void> => {
+export const deleteLiveProjectFromSupabase = async (
+  id: string
+): Promise<{ ok: boolean; error?: string }> => {
+  markLiveProjectAsDeleted(id);
   try {
-    await supabase.from('active_live_projects').delete().eq('id', id);
-  } catch {
-    return;
+    const { error } = await supabase.from('active_live_projects').delete().eq('id', id);
+    if (error) {
+      console.error('Supabase delete error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 };
 
